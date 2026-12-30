@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Liberate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Restore browser features that websites disable.",
   "permissions": [
     "storage",

@@ -1,11 +1,11 @@
 const LiberateSettings = (function () {
   const DEFAULTS = {
-    enabled: true,
+    enabled: false,
     modules: {
-      translate: true,
-      rightClick: true,
-      selection: true,
-      copy: true,
+      translate: false,
+      rightClick: false,
+      selection: false,
+      copy: false,
     },
     siteRules: {},
     blacklist: [],

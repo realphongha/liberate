@@ -30,6 +30,7 @@ const LiberateEvents = (function () {
   }
 
   function intercept(eventType) {
+    init(); // Lazy: only patch prototypes once a module actually needs it.
     interceptedTypes.add(eventType);
   }
 
@@ -38,6 +39,7 @@ const LiberateEvents = (function () {
   }
 
   function interceptCapture(eventType) {
+    init();
     if (captureHandlers.has(eventType)) return;
     const handler = function (e) {
       e.stopImmediatePropagation();

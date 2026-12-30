@@ -3,8 +3,15 @@ const LiberateEngine = (function () {
   let currentSettings = null;
   const manualOverrides = {};
 
+  let cachedDomain = null;
+
   function getDomain() {
-    return window.location.hostname.replace(/^www\./, '');
+    // Hostname never changes within a document; cache it instead of
+    // re-running the regex on every mutation callback.
+    if (cachedDomain === null) {
+      cachedDomain = window.location.hostname.replace(/^www\./, '');
+    }
+    return cachedDomain;
   }
 
   function log(...args) {
@@ -22,15 +29,20 @@ const LiberateEngine = (function () {
     const domain = getDomain();
     const siteRule = currentSettings.siteRules && currentSettings.siteRules[domain];
 
-    if (siteRule && siteRule.modules && siteRule.modules[moduleName] === false) {
-      return false;
+    // An explicit per-site setting (true or false) wins over the global one.
+    if (
+      siteRule &&
+      siteRule.modules &&
+      siteRule.modules[moduleName] !== undefined
+    ) {
+      return siteRule.modules[moduleName];
     }
 
     if (currentSettings.modules && currentSettings.modules[moduleName] !== undefined) {
       return currentSettings.modules[moduleName];
     }
 
-    return true;
+    return false;
   }
 
   function registerModule(name, module) {
@@ -88,7 +100,8 @@ const LiberateEngine = (function () {
       return;
     }
 
-    LiberateMutation.init();
+    // No eager MutationObserver here: LiberateMutation starts lazily
+    // when the first active module registers a callback (see mutation.js).
 
     for (const name in modules) {
       refreshModule(name);
@@ -100,7 +113,8 @@ const LiberateEngine = (function () {
   }
 
   function init(settings) {
-    LiberateEvents.init();
+    // LiberateEvents patches prototypes lazily on first intercept() call,
+    // so a fully-off extension costs (almost) nothing per page.
     updateState(settings);
   }
 

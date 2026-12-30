@@ -8,6 +8,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
   let currentDomain = '';
   let tabId = null;
+  // Mirrors LiberateSettings DEFAULTS (settings.js): all off until opted in.
+  let currentModules = {
+    translate: false,
+    selection: false,
+    copy: false,
+    rightClick: false,
+  };
 
   chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
     if (!tabs || !tabs.length) return;
@@ -28,19 +35,30 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function loadSettings() {
     chrome.storage.sync.get(
-      { enabled: true, modules: {}, siteRules: {} },
+      {
+        enabled: false,
+        modules: Object.assign({}, currentModules),
+        siteRules: {},
+      },
       function (result) {
-        toggle.checked = result.enabled !== false;
-        updateUI(result.enabled !== false);
+        toggle.checked = result.enabled === true;
+        updateUI(result.enabled === true);
+
+        currentModules = Object.assign({}, currentModules, result.modules || {});
 
         const siteRule = result.siteRules && result.siteRules[currentDomain];
-        const disabledModules = (siteRule && siteRule.modules) || {};
+        const siteModules = (siteRule && siteRule.modules) || {};
 
         moduleItems.forEach(function (item) {
           const moduleName = item.dataset.module;
           const cb = item.querySelector('input[type="checkbox"]');
-          cb.checked = disabledModules[moduleName] !== false;
-          cb.disabled = !result.enabled;
+          // Effective state: an explicit per-site setting wins (true or
+          // false), otherwise the global module setting (off by default).
+          cb.checked =
+            moduleName in siteModules
+              ? siteModules[moduleName] === true
+              : currentModules[moduleName] === true;
+          cb.disabled = result.enabled !== true;
         });
       }
     );
@@ -56,11 +74,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  function saveDisabledModules(disabled) {
+  // Persists the full per-site module map (explicit true/false per module).
+  // Passing null deletes the site rule, reverting to global settings.
+  function saveSiteModules(modules) {
     chrome.storage.sync.get({ siteRules: {} }, function (result) {
       const siteRules = Object.assign({}, result.siteRules);
-      if (disabled) {
-        siteRules[currentDomain] = { modules: disabled };
+      if (modules) {
+        siteRules[currentDomain] = { modules: modules };
       } else {
         delete siteRules[currentDomain];
       }
@@ -75,15 +95,11 @@ document.addEventListener('DOMContentLoaded', function () {
     moduleItems.forEach(function (item) {
       const cb = item.querySelector('input[type="checkbox"]');
       const moduleName = item.dataset.module;
-      if (!enabled) {
-        cb.checked = false;
-        cb.disabled = true;
-        sendToggle(moduleName, false);
-      } else {
-        cb.disabled = false;
-        cb.checked = true;
-        sendToggle(moduleName, true);
-      }
+      // The master switch only gates the modules; it must not force them
+      // all on (or forget their individual settings). Each module keeps
+      // the state shown by its own checkbox.
+      cb.disabled = !enabled;
+      sendToggle(moduleName, enabled && cb.checked);
     });
   });
 
@@ -93,15 +109,15 @@ document.addEventListener('DOMContentLoaded', function () {
       const moduleName = item.dataset.module;
       sendToggle(moduleName, cb.checked);
 
-      const disabled = {};
+      // Store every module's explicit state for this site. Only storing
+      // the disabled ones (the old scheme) cannot represent "enabled"
+      // now that the global default is off.
+      const states = {};
       moduleItems.forEach(function (i) {
         const c = i.querySelector('input[type="checkbox"]');
-        if (!c.checked) {
-          disabled[i.dataset.module] = false;
-        }
+        states[i.dataset.module] = c.checked;
       });
-      const hasDisabled = Object.keys(disabled).length > 0;
-      saveDisabledModules(hasDisabled ? disabled : null);
+      saveSiteModules(states);
     });
   });
 
@@ -115,16 +131,17 @@ document.addEventListener('DOMContentLoaded', function () {
       disabled[moduleName] = false;
       sendToggle(moduleName, false);
     });
-    saveDisabledModules(disabled);
+    saveSiteModules(disabled);
   });
 
   resetSiteBtn.addEventListener('click', function () {
     if (!currentDomain) return;
-    saveDisabledModules(null);
+    saveSiteModules(null);
     moduleItems.forEach(function (item) {
       const cb = item.querySelector('input[type="checkbox"]');
-      cb.checked = true;
-      sendToggle(item.dataset.module, true);
+      // Reset means back to the global module settings (all off by default).
+      cb.checked = currentModules[item.dataset.module] === true;
+      sendToggle(item.dataset.module, cb.checked);
     });
   });
 

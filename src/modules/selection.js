@@ -1,8 +1,12 @@
 (function () {
   let styleEl = null;
+  let mutationCallback = null;
 
   function injectCSS() {
-    if (styleEl) return;
+    // isConnected guard: if the page removed our style node, the stale
+    // reference must not block re-injection.
+    if (styleEl && styleEl.isConnected) return;
+    styleEl = null;
     styleEl = document.createElement('style');
     styleEl.textContent =
       '* { user-select: text !important; -webkit-user-select: text !important; }';
@@ -22,13 +26,18 @@
       injectCSS();
       LiberateEvents.intercept('selectstart');
       LiberateEvents.interceptCapture('selectstart');
-      LiberateMutation.onNodeAdded(function () {
+      mutationCallback = function () {
         if (!LiberateEngine.getModuleSettings('selection')) return;
         injectCSS();
-      });
+      };
+      LiberateMutation.onNodeAdded(mutationCallback);
       LiberateEngine.log('Selection unlock active');
     },
     onDeactivate: function () {
+      if (mutationCallback) {
+        LiberateMutation.off(mutationCallback);
+        mutationCallback = null;
+      }
       removeCSS();
       LiberateEvents.release('selectstart');
       LiberateEvents.releaseCapture('selectstart');
